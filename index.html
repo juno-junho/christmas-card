@@ -86,7 +86,7 @@ function tally(what){ if(!tallyId||location.search==='?me'||tallied.has(what)) r
   fetch(`https://abacus.jasoncameron.dev/hit/${tallyId}/${what}`,{mode:'no-cors',credentials:'omit',referrerPolicy:'no-referrer',keepalive:true}).catch(()=>{}); }
 if(location.hash.length>1) arrived=unseal(location.hash.slice(1,23)).then(v=>Object.assign(card,v),()=>{ lost=true; });
 addEventListener('hashchange',()=>location.reload());
-const toLine = () => card.to&&card.to+(/님$/.test(card.to)?'께':'에게'), fromLine = () => card.from&&card.from+(/(드림|올림|씀)$/.test(card.from)?'':' 드림');
+const toLine = () => card.to&&card.to+(/님$/.test(card.to)?'께':'에게'), fromLine = () => card.from&&card.from+(/(드림|올림|씀|가)$/.test(card.from)?'':' 드림');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const C = {berry:'#b3162d',deep:'#8d0f23',wool:'#eef2ee',spruce:'#12513f',pine:'#1f8062',ice:'#9ccbdd',yolk:'#f4b93a',
   night:'#14294f',dusk:'#1d3a6b',far:'#4a75a8',ink:'#0c1b38',brown:'#6b3f2a'};
