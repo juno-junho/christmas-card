@@ -107,9 +107,21 @@ const FIELDS = ['to','title','body','from'], LIMIT = [14,14,70,14];
 /* 문구는 주소의 # 뒤에만 둔다. 이 부분은 서버로 전송되지 않는다 */
 function pack(v){ const a=FIELDS.map(k=>v[k]===BASE[k]?null:v[k]); while(a.length&&a[a.length-1]===null) a.pop();
   return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(a)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
-function unpack(h){ try{ const a=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(h.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
-  return Array.isArray(a)?Object.fromEntries(FIELDS.map((k,i)=>[k,a[i]]).filter(([,v])=>typeof v==='string').map(([k,v])=>[k,v.slice(0,LIMIT[FIELDS.indexOf(k)])])):{}; }catch{ return {}; } }
-if(location.hash.length>1) Object.assign(card,unpack(location.hash.slice(1)),{sent:true});
+function unpack(h){ try{ return fields(new TextDecoder().decode(Uint8Array.from(atob(h.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)))); }catch{ return {}; } }
+function fields(text){ const a=JSON.parse(text);
+  return Array.isArray(a)?Object.fromEntries(FIELDS.map((k,i)=>[k,a[i]]).filter(([,v])=>typeof v==='string').map(([k,v])=>[k,v.slice(0,LIMIT[FIELDS.indexOf(k)])])):{}; }
+/* 편지는 암호로 잠가 c/ 에 두고 열쇠는 링크의 # 뒤에만 둔다. 이 부분은 서버로 가지 않는다 */
+async function unseal(k){
+  const sha=async t=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t+k)));
+  for(let i=0;;i++) try{
+    const id=[...(await sha('id:')).slice(0,12)].map(b=>b.toString(16).padStart(2,'0')).join('');
+    const res=await fetch('c/'+id,{cache:'no-cache'}); if(!res.ok) throw new Error(res.status);
+    const d=new Uint8Array(await res.arrayBuffer()), key=await crypto.subtle.importKey('raw',await sha('key:'),'AES-GCM',false,['decrypt']);
+    return fields(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(0,12)},key,d.slice(12))));
+  }catch(e){ if(i>1) throw e; await new Promise(r=>setTimeout(r,500*(i+1))); } }
+let lost=false, arrived=null;
+if(location.hash.length>1){ const h=location.hash.slice(1); card.sent=true;
+  if(h[0]==='W') Object.assign(card,unpack(h)); else arrived=unseal(h).then(v=>Object.assign(card,v),()=>{ lost=true; }); }
 addEventListener('hashchange',()=>location.reload());
 const toLine = () => card.to&&card.to+(/님$/.test(card.to)?'께':'에게'), fromLine = () => card.from&&card.from+(/(드림|올림|씀)$/.test(card.from)?'':' 드림');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -586,8 +598,8 @@ function layout(){
 const touchy=matchMedia('(pointer: coarse)').matches;
 const FIRST=touchy?'무음 모드를\n끄고 눌러요':'톡 눌러 보세요', PULL=touchy?'종소리가\n들리면 실을\n쭉 당겨요':'실 끝을 잡고 쭉 당겨 보세요';
 function chime(){ [88,91,96].forEach((m,i)=>setTimeout(()=>pluck(m,.5),i*110)); }
-function say(){ const t=$('tag'); t.textContent=opened?PULL:FIRST; if(!opened&&card.to){ const b=document.createElement('b'); b.textContent=toLine(); t.prepend(b); } }
-function unlock(){ wake(); if(!opened){ opened=true; if(phase==='front') say(); } }
+function say(){ const t=$('tag'); t.textContent=lost?'편지를 못\n찾았어요.\n눌러서 다시':opened?PULL:FIRST; if(!lost&&!opened&&card.to){ const b=document.createElement('b'); b.textContent=toLine(); t.prepend(b); } }
+function unlock(){ if(lost){ location.reload(); return; } wake(); if(!opened){ opened=true; if(phase==='front') say(); } }
 function begin(){ tint(TINT[scene]);  phase='front'; beat=rate=cursor=freed=0; holding=false; hand=null; travel=0; dyed=0; serial=0;
   drawFront(front,0); head=carve(front,.5,false); rope=[]; const len=clamp(H*.26,120,230)/SEG;
   for(let i=0;i<=len;i++) rope.push(bead(head.x+Math.sin(i*.7)*26,head.y+i*SEG,i<len*.5?C.berry:C.wool));
@@ -674,7 +686,7 @@ $('save').onclick=()=>{ if(!form.reportValidity()) return; const v=typed(), open
 
 /* 휴대폰 주소창이 접히고 펴지면 높이만 바뀐다. 이때는 풀던 자리를 지키고 크기만 다시 맞춘다 */
 let settle; addEventListener('resize',()=>{ clearTimeout(settle); settle=setTimeout(()=>{ if(innerWidth===W&&innerHeight===H) return; const p=phase, tall=innerWidth===W; layout(); if(tall) return; if(p==='front') begin(); else if(p!=='letter') { rope=[]; reknit(); } },180); });
-Promise.all([document.fonts.load('12px Galmuri','메리'),document.fonts.load('38px TagPen','톡')]).catch(()=>{}).then(()=>{ drawScene(); layout(); begin(); requestAnimationFrame(frame); });
+Promise.all([Promise.all([document.fonts.load('12px Galmuri','메리'),document.fonts.load('38px TagPen','톡')]).catch(()=>{}),arrived]).then(()=>{ drawScene(); layout(); begin(); requestAnimationFrame(frame); });
 </script>
 </body>
 </html>
