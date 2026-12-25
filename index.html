@@ -113,13 +113,18 @@ function fields(text){ const a=JSON.parse(text);
 /* 편지는 암호로 잠가 c/ 에 두고 열쇠는 링크의 # 뒤에만 둔다. 이 부분은 서버로 가지 않는다 */
 async function unseal(k){
   const sha=async t=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t+k)));
+  const name=async t=>[...(await sha(t)).slice(0,12)].map(b=>b.toString(16).padStart(2,'0')).join('');
   for(let i=0;;i++) try{
-    const id=[...(await sha('id:')).slice(0,12)].map(b=>b.toString(16).padStart(2,'0')).join('');
+    const id=await name('id:');
     const res=await fetch('c/'+id,{cache:'no-cache'}); if(!res.ok) throw new Error(res.status);
     const d=new Uint8Array(await res.arrayBuffer()), key=await crypto.subtle.importKey('raw',await sha('key:'),'AES-GCM',false,['decrypt']);
-    return fields(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(0,12)},key,d.slice(12))));
+    const v=fields(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(0,12)},key,d.slice(12))));
+    tallyId='xmas-'+await name('count:'); return v;
   }catch(e){ if(i>1) throw e; await new Promise(r=>setTimeout(r,500*(i+1))); } }
-let lost=false, arrived=null;
+let lost=false, arrived=null, tallyId=null; const tallied=new Set();
+/* 연 횟수만 센다. 무작위 이름 말고는 보내지 않고, 보내는 사람이 ?me 로 확인할 때는 세지 않는다 */
+function tally(what){ if(!tallyId||location.search==='?me'||tallied.has(what)) return; tallied.add(what);
+  fetch(`https://abacus.jasoncameron.dev/hit/${tallyId}/${what}`,{mode:'no-cors',credentials:'omit',referrerPolicy:'no-referrer',keepalive:true}).catch(()=>{}); }
 if(location.hash.length>1){ const h=location.hash.slice(1); card.sent=true;
   if(h[0]==='W') Object.assign(card,unpack(h)); else arrived=unseal(h).then(v=>Object.assign(card,v),()=>{ lost=true; }); }
 addEventListener('hashchange',()=>location.reload());
@@ -599,14 +604,14 @@ const touchy=matchMedia('(pointer: coarse)').matches;
 const FIRST=touchy?'무음 모드를\n끄고 눌러요':'톡 눌러 보세요', PULL=touchy?'종소리가\n들리면 실을\n쭉 당겨요':'실 끝을 잡고 쭉 당겨 보세요';
 function chime(){ [88,91,96].forEach((m,i)=>setTimeout(()=>pluck(m,.5),i*110)); }
 function say(){ const t=$('tag'); t.textContent=lost?'편지를 못\n찾았어요.\n눌러서 다시':opened?PULL:FIRST; if(!lost&&!opened&&card.to){ const b=document.createElement('b'); b.textContent=toLine(); t.prepend(b); } }
-function unlock(){ if(lost){ location.reload(); return; } wake(); if(!opened){ opened=true; if(phase==='front') say(); } }
+function unlock(){ if(lost){ location.reload(); return; } wake(); if(!opened){ opened=true; tally('open'); if(phase==='front') say(); } }
 function begin(){ tint(TINT[scene]);  phase='front'; beat=rate=cursor=freed=0; holding=false; hand=null; travel=0; dyed=0; serial=0;
   drawFront(front,0); head=carve(front,.5,false); rope=[]; const len=clamp(H*.26,120,230)/SEG;
   for(let i=0;i<=len;i++) rope.push(bead(head.x+Math.sin(i*.7)*26,head.y+i*SEG,i<len*.5?C.berry:C.wool));
   $('tag').classList.remove('gone'); say(); $('again').hidden=true; document.body.className='grab'; $('read').textContent=''; }
 function reknit(){ phase='knit'; beat=32; cursor=tune.findIndex(n=>n[0]>=32); $('tag').classList.add('gone'); document.body.className='';
   if(rope.length<maxRope*.6){ rope=[]; for(let i=0;i<maxRope;i++){ const p=bead(W*(.5+.47*Math.sin(i*.037)*Math.cos(i*.0093)),H-20,[C.berry,C.berry,C.wool,C.spruce][Math.floor(i/40)%4]); rope.push(p); } for(const p of rope) p.y=p.py=floorAt(p); } dyed=rope.length; }
-function arrive(){ tint(C.night);  phase='letter'; rope=[]; $('again').hidden=false; $('read').textContent=[toLine(),card.title,card.body,fromLine()].filter(Boolean).join('. '); ripples.push({x:W/2,y:H*.35,t:0}); }
+function arrive(){ tally('read'); tint(C.night);  phase='letter'; rope=[]; $('again').hidden=false; $('read').textContent=[toLine(),card.title,card.body,fromLine()].filter(Boolean).join('. '); ripples.push({x:W/2,y:H*.35,t:0}); }
 function colorAt(v,h){ const c=v.x.getImageData(clamp(Math.floor(h.x/v.cw)+1,0,v.cols-1),clamp(Math.floor(h.y/v.ch)+2,0,v.rows-1),1,1).data; return c[3]?'#'+[0,1,2].map(i=>c[i].toString(16).padStart(2,'0')).join(''):C.berry; }
 
 function update(dt){
