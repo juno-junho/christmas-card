@@ -388,13 +388,13 @@ function textLayer(cols,rows){
   pick: for(const k of [3,2,1]){
     if(k===3&&cols<200) continue;
     const titles=wrap(card.title,k,max);
-    for(const cut of [sentences,wrap]){
-      blocks=[]; if(card.to) blocks.push({s:toLine(),k:1,c:C.ice,lh:12,gap:9});
-      titles.forEach((s,i)=>blocks.push({s,k,c:C.yolk,lh:12*k,gap:i<titles.length-1?5:18,title:true}));
-      const body=cut(card.body,1,lim); body.forEach((s,i)=>blocks.push({s,k:1,c:C.wool,lh:12,gap:i<body.length-1?6:12}));
+    for(const cut of [sentences,wrap]) for(const tight of [false,true]){ const g=n=>tight?Math.round(n*.65):n;
+      blocks=[]; if(card.to) blocks.push({s:toLine(),k:1,c:C.ice,lh:12,gap:g(9)});
+      titles.forEach((s,i)=>blocks.push({s,k,c:C.yolk,lh:12*k,gap:i<titles.length-1?g(5):tight?16:18,title:true}));
+      const body=cut(card.body,1,lim); body.forEach((s,i)=>blocks.push({s,k:1,c:C.wool,lh:12,gap:g(i<body.length-1?6:12)}));
       if(card.from) blocks.push({s:fromLine(),k:1,c:C.ice,lh:12,gap:0});
       total=blocks.reduce((a,b)=>a+b.lh+b.gap,0);
-      if(total<=room&&(k===1||titles.length<=2)) break pick;
+      if(total<=room-(tight?6:0)&&(k===1||titles.length<=2)) break pick;
     }
   }
   let y=Math.max(3,Math.round((room-total)*.5)+3), lane=0;
@@ -421,13 +421,23 @@ const SLED = [
 'Y.Y..Y.Y.................................',
 'YYYYYYY..................................'];
 const SNOWMAN = ['...KKKK...','...KKKK...','..KKKKKK..','...WWWW...','..WKWWKW..','..WWOOOO..','..WWWWWW..','...RRRR...','..WWWWRW..','.WWWWKRWW.','WWWWWWWWWW','WWWWWKWWWW','WWWWWWWWWW','.WWWWWWWW.'];
+/* 글자를 가리지 않으면서 원래 자리에서 가장 가까운 곳. 빈 곳이 없으면 달을 띄우지 않는다 */
+function moonSpot(img,wx,wy,size,floor){
+  const {width:w,height:h}=img, a=img.getContext('2d').getImageData(0,0,w,h).data;
+  for(let r=size;r>=5;r-=2){ let best=null; const R=r+3;
+    for(let y=R;y<floor-r;y+=2) for(let x=R;x<w-R;x+=2){ const d=Math.hypot(x-wx,y-wy); if(best&&d>=best[3]) continue; let hit=false;
+      for(let j=-R;j<=R&&!hit;j++) for(let i=-R;i<=R;i++) if(i*i+j*j<=R*R&&a[((y+j)*w+x+i)*4+3]){ hit=true; break; }
+      if(!hit) best=[x,y,r,d]; }
+    if(best) return best; }
+  return [0,0,-1];
+}
 function makeLetter(cols,rows){
   const L={cols,rows,x:canvas(cols,rows),snow:[],pile:new Uint8Array(cols*rows),depth:new Uint8Array(cols),lights:[],stars:[],smoke:[]};
   const sky=canvas(cols,rows), land=canvas(cols,rows), small=cols<170, lift=small?Math.round(rows*.075):0, hillH=clamp(rows*.15,18,34)+lift;
   sky.fillStyle=C.night; sky.fillRect(0,0,cols,rows);
   sky.fillStyle=C.dusk;
   for(let j=0;j<rows;j++){ const k=(j/rows-.42)/.42; for(let i=0;i<cols;i++) if(k>[.12,.62,.87,.37][(j&1)*2+((i+(j>>1))&1)]) sky.fillRect(i,j,1,1); }
-  const mx=cols-(small?20:19), my=small?24:Math.round(rows*.47), mr=small?9:11;
+  const txt=textLayer(cols,rows), [mx,my,mr]=moonSpot(txt.img,cols-(small?20:19),small?24:Math.round(rows*.47),small?9:11,rows-hillH*1.3);
   for(let j=-mr;j<=mr;j++) for(let i=-mr;i<=mr;i++) if(i*i+j*j<=mr*mr+2){ sky.fillStyle=(i-4)**2+(j-3)**2>mr*mr*.95?'#ffe6a3':'#f7d27a'; sky.fillRect(mx+i,my+j,1,1); }
   const hill=(i,k)=>Math.round(k?rows-lift-(hillH-lift)*.62-Math.sin(i*.021+2.1)*hillH*.22-Math.sin(i*.055)*2 : rows-hillH-Math.sin(i*.026+.6)*hillH*.30-Math.sin(i*.07)*1.5);
   land.fillStyle='#8fb4cc'; for(let i=0;i<cols;i++) land.fillRect(i,hill(i,0),1,rows);
@@ -445,7 +455,7 @@ function makeLetter(cols,rows){
   const sx=Math.round(cols*(cols<170?.80:.63)), sy=hill(sx,1)-11;
   stamp(land,SNOWMAN,sx-5,sy,{W:'#ffffff',K:C.ink,O:'#ef7d2d',R:C.berry});
   land.fillStyle='#8fb4cc'; land.fillRect(sx-5,sy+14,10,1); land.fillRect(sx-6,sy+10,1,3); land.fillRect(sx+5,sy+10,1,3);
-  const txt=textLayer(cols,rows); L.sky=sky.canvas; L.land=land.canvas; L.text=txt.img; L.solid=txt.solid; L.lane=txt.lane;
+  L.sky=sky.canvas; L.land=land.canvas; L.text=txt.img; L.solid=txt.solid; L.lane=txt.lane;
   for(let n=0;n<cols*rows/260;n++) L.stars.push([Math.floor(rnd(n)*cols),Math.floor(rnd(n+500)*rows*.72),rnd(n+900)*9]);
   for(let n=0;n<cols*rows/110;n++) L.snow.push({x:rnd(n+70)*cols,y:rnd(n+33)*rows,near:n%5<2,v:6+rnd(n+5)*7,w:rnd(n)*6.3});
   return L;
@@ -568,7 +578,7 @@ function grid(want){ const cw=W/Math.round(W/want), ch=cw*.86, cols=Math.round(W
 function sizeGL(){ const d=Math.min(devicePixelRatio||1,3)*quality; glc.width=Math.round(W*d); glc.height=Math.round(H*d); if(gl) gl.viewport(0,0,glc.width,glc.height); }
 function layout(){
   W=innerWidth; H=innerHeight; ydpr=Math.min(devicePixelRatio||1,2); yc.width=W*ydpr; yc.height=H*ydpr; for(const c of [glc,yc]){ c.style.width=W+'px'; c.style.height=H+'px'; } sizeGL();
-  const small=W<700, f=grid(small?W/62:clamp(W/150,8,13)), l=grid(small?W/134:clamp(Math.min(W/214,H/140),4.5,12));
+  const small=W<700, f=grid(small?W/62:clamp(W/150,8,13)), l=grid(small?Math.min(W/134,H/175):clamp(Math.min(W/214,H/140),2.4,12));
   front={...f,x:canvas(f.cols,f.rows)}; letter=Object.assign(makeLetter(l.cols,l.rows),{cw:l.cw,ch:l.ch});
   thick=clamp(f.cw*1.05,7,11); maxRope=Math.round(SWEEPS*W*1.12/SEG); hang();
 }
