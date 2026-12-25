@@ -40,7 +40,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 .gone{opacity:0!important;pointer-events:none!important;visibility:hidden;transition:opacity .5s,visibility 0s .5s!important}
 
 #labels{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));display:flex;gap:8px}
-.label{border:0;padding:8px 16px;min-height:44px;background:var(--night);color:var(--wool);cursor:pointer;
+.label{border:0;padding:8px 16px;min-height:44px;touch-action:manipulation;background:var(--night);color:var(--wool);cursor:pointer;
   font-size:14px;font-weight:600;line-height:1.3;font-family:inherit;box-shadow:inset 0 0 0 3px var(--night),inset 0 0 0 4px rgba(238,242,238,.45)}
 #labels .label{border-radius:22px;background:rgba(20,41,79,.45);box-shadow:none}
 @media(hover:hover){#labels .label:hover{background:rgba(20,41,79,.65)}}
@@ -84,7 +84,7 @@ let lost=false, arrived=null, tallyId=null; const tallied=new Set();
 /* 연 횟수만 센다. 무작위 이름 말고는 보내지 않고, 보내는 사람이 ?me 로 확인할 때는 세지 않는다 */
 function tally(what){ if(!tallyId||location.search==='?me'||tallied.has(what)) return; tallied.add(what);
   fetch(`https://abacus.jasoncameron.dev/hit/${tallyId}/${what}`,{mode:'no-cors',credentials:'omit',referrerPolicy:'no-referrer',keepalive:true}).catch(()=>{}); }
-if(location.hash.length>1) arrived=unseal(location.hash.slice(1)).then(v=>Object.assign(card,v),()=>{ lost=true; });
+if(location.hash.length>1) arrived=unseal(location.hash.slice(1,23)).then(v=>Object.assign(card,v),()=>{ lost=true; });
 addEventListener('hashchange',()=>location.reload());
 const toLine = () => card.to&&card.to+(/님$/.test(card.to)?'께':'에게'), fromLine = () => card.from&&card.from+(/(드림|올림|씀)$/.test(card.from)?'':' 드림');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -364,10 +364,10 @@ function textLayer(cols,rows){
     if(k===3&&cols<200) continue;
     const titles=wrap(card.title,k,max);
     for(const cut of [sentences,wrap]) for(const tight of [false,true]){ const g=n=>tight?Math.round(n*.65):n;
-      blocks=[]; if(card.to) blocks.push({s:toLine(),k:1,c:C.ice,lh:12,gap:g(9)});
+      blocks=[]; if(card.to) wrap(toLine(),1,max).forEach((s,i,a)=>blocks.push({s,k:1,c:C.ice,lh:12,gap:i<a.length-1?4:g(9)}));
       titles.forEach((s,i)=>blocks.push({s,k,c:C.yolk,lh:12*k,gap:i<titles.length-1?g(5):tight?16:18,title:true}));
       const body=cut(card.body,1,lim); body.forEach((s,i)=>blocks.push({s,k:1,c:C.wool,lh:12,gap:g(i<body.length-1?6:12)}));
-      if(card.from) blocks.push({s:fromLine(),k:1,c:C.ice,lh:12,gap:0});
+      if(card.from) wrap(fromLine(),1,max).forEach((s,i,a)=>blocks.push({s,k:1,c:C.ice,lh:12,gap:i<a.length-1?4:0}));
       total=blocks.reduce((a,b)=>a+b.lh+b.gap,0);
       if(total<=room-(tight?6:0)&&(k===1||titles.length<=2)) break pick;
     }
@@ -541,7 +541,7 @@ function wake(){ if(ac){ if(ac.state!=='running') ac.resume(); return; } const A
   ac=new A(); bus=ac.createGain(); bus.gain.value=muted?0:.5; const lim=ac.createDynamicsCompressor(); bus.connect(lim); lim.connect(ac.destination);
   const n=ac.sampleRate*1.8, ir=ac.createBuffer(2,n,ac.sampleRate); for(let c=0;c<2;c++){ const d=ir.getChannelData(c); for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*(1-i/n)**3.2; }
   const rev=ac.createConvolver(), wet=ac.createGain(); rev.buffer=ir; wet.gain.value=.22; bus.connect(rev); rev.connect(wet); wet.connect(lim); }
-function pluck(m,v){ if(!ac||muted) return; const t=ac.currentTime+.005, f=440*2**((m-69)/12);
+function pluck(m,v){ if(!ac||muted||ac.state!=='running') return; const t=ac.currentTime+.005, f=440*2**((m-69)/12);
   for(const [r,g,d] of [[1,.5,1.5],[2.01,.13,.8],[4.1,.07,.35],[7.3,.03,.12]]){ if(f*r>12000) continue; const o=ac.createOscillator(), a=ac.createGain(); o.frequency.value=f*r;
     a.gain.setValueAtTime(0,t); a.gain.linearRampToValueAtTime(g*v,t+.004); a.gain.exponentialRampToValueAtTime(.0004,t+d); o.connect(a); a.connect(bus); o.start(t); o.stop(t+d+.05); } }
 function playTo(b){ while(cursor<tune.length&&tune[cursor][0]<=b){ pluck(tune[cursor][1],tune[cursor][2]); cursor++; } }
@@ -557,11 +557,14 @@ function layout(){
   front={...f,x:canvas(f.cols,f.rows)}; letter=Object.assign(makeLetter(l.cols,l.rows),{cw:l.cw,ch:l.ch});
   thick=clamp(f.cw*1.05,7,11); maxRope=Math.round(SWEEPS*W*1.12/SEG); hang();
 }
+/* 아이폰은 끌었다 놓은 손가락에는 소리를 허락하지 않는다. 그래서 첫 동작이 끌기면 톡 누를 때까지 실을 풀지 않는다 */
 /* 아이폰은 무음 모드에서 웹 소리를 막는다. 페이지가 무음 여부를 알 수 없어서 종소리로 직접 확인하게 한다 */
 const touchy=matchMedia('(pointer: coarse)').matches;
 const FIRST=touchy?'무음 모드를\n끄고 눌러요':'톡 눌러 보세요', PULL=touchy?'종소리가\n들리면 실을\n쭉 당겨요':'실 끝을 잡고 쭉 당겨 보세요';
-function chime(){ [88,91,96].forEach((m,i)=>setTimeout(()=>pluck(m,.5),i*110)); }
-function say(){ const t=$('tag'); t.textContent=lost?'편지를 못\n찾았어요.\n눌러서 다시':opened?PULL:FIRST; if(!lost&&!opened&&card.to){ const b=document.createElement('b'); b.textContent=toLine(); t.prepend(b); } }
+function chime(){ const ring=()=>[88,91,96].forEach((m,i)=>setTimeout(()=>pluck(m,.5),i*110)); if(ac&&ac.state!=='running') ac.resume().then(ring,()=>{}); else ring(); }
+let nudged=false;
+function say(){ const t=$('tag'); t.textContent=lost?'편지를 못\n찾았어요.\n눌러서 다시':opened?PULL:nudged?'톡 한 번\n눌러 주세요':FIRST; if(!lost&&!opened&&card.to){ const b=document.createElement('b'); b.textContent=toLine(); t.prepend(b);
+  for(let z=44;z>=24&&b.scrollWidth>b.clientWidth;z-=2) b.style.fontSize=z+'px'; if(b.scrollWidth>b.clientWidth) b.style.overflowWrap='anywhere'; } }
 function unlock(){ if(lost){ location.reload(); return; } wake(); if(!opened){ opened=true; tally('open'); if(phase==='front') say(); } }
 function begin(){ tint(TINT[scene]);  phase='front'; beat=rate=cursor=freed=0; holding=false; hand=null; travel=0; dyed=0; serial=0;
   drawFront(front,0); head=carve(front,.5,false); rope=[]; const len=clamp(H*.26,120,230)/SEG;
@@ -623,7 +626,9 @@ let pointer=null;
 for(const el of [$('stage'),$('tag')]) el.addEventListener('pointerdown',e=>{ if(e.button||pointer!==null) return; pointer=e.pointerId; pressed=e.timeStamp; e.preventDefault(); if(e.pointerType==='mouse') unlock(); down(e.clientX,e.clientY,el===$('tag')); });
 addEventListener('pointermove',e=>{ finger.x=e.clientX; finger.y=e.clientY; finger.on=e.pointerType==='mouse'||pointer!==null;
   if(holding&&hand&&e.pointerId===pointer){ const x=e.clientX+grab.x,y=e.clientY+grab.y; travel+=Math.hypot(x-hand.x,y-hand.y); hand={x,y}; } });
-for(const n of ['pointerup','pointercancel']) addEventListener(n,e=>{ if(e.pointerId!==pointer) return; pointer=null; up(); if(n==='pointerup'){ const first=!opened, tap=e.timeStamp-pressed<300; unlock(); if(touchy&&phase==='front'&&tap&&(first||beat<2)) chime(); } if(e.pointerType!=='mouse') finger.on=0; });
+for(const n of ['pointerup','pointercancel']) addEventListener(n,e=>{ if(e.pointerId!==pointer) return; pointer=null; up(); if(n==='pointerup'){ const first=!opened, tap=e.timeStamp-pressed<300;
+  if(tap||opened||lost||e.pointerType==='mouse'){ unlock(); if(touchy&&phase==='front'&&tap&&(first||beat<2)) chime(); }
+  else { wake(); nudged=true; say(); if(ac) ac.resume().then(()=>{ if(!opened){ unlock(); chime(); } },()=>{}); } } if(e.pointerType!=='mouse') finger.on=0; });
 document.addEventListener('pointerleave',()=>finger.on=0); addEventListener('touchend',()=>wake()); addEventListener('blur',()=>{ pointer=null; up(); });
 $('tag').addEventListener('keydown',e=>{ if((e.key===' '||e.key==='Enter')&&!e.repeat&&phase==='front'){ e.preventDefault(); unlock(); holding=true; hand=null; } });
 $('tag').addEventListener('keyup',e=>{ if(e.key===' '||e.key==='Enter') up(); });
