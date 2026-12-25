@@ -47,27 +47,9 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #sound,#again{width:44px;padding:0;display:grid;place-items:center}
 #labels svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .label:hover{background:#1f3b6e}
-.label:focus-visible,dialog :focus-visible{outline:3px solid var(--yolk);outline-offset:2px}
+.label:focus-visible{outline:3px solid var(--yolk);outline-offset:2px}
 [hidden]{display:none!important}
 
-dialog{margin:auto;width:min(400px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:0;padding:48px 24px 16px;background:var(--wool);color:var(--night);
-  clip-path:polygon(40px 0,calc(100% - 40px) 0,100% 40px,100% 100%,0 100%,0 40px)}
-dialog::before{content:"";position:absolute;left:50%;top:16px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--berry)}
-dialog::backdrop{background:rgba(10,22,46,.6)}
-dialog label{display:block;font-size:14px;margin:0 0 16px}
-dialog input,dialog textarea{display:block;width:100%;margin-top:4px;padding:4px 0;border:0;border-bottom:2px solid rgba(20,41,79,.3);border-radius:0;
-  background:none;color:var(--night);font:30px/36px TagPen,cursive;resize:none;word-break:keep-all;overflow-wrap:anywhere}
-dialog textarea{height:116px;background:repeating-linear-gradient(transparent 0 34px,rgba(20,41,79,.16) 34px 36px) 0 4px local}
-dialog ::placeholder{color:var(--night);opacity:.5}
-dialog input:focus,dialog textarea:focus{outline:0;border-bottom-color:var(--berry)}
-dialog .row{display:flex;gap:8px;margin-top:8px}
-dialog .row .label{white-space:nowrap}
-dialog .go{flex:1;background:var(--berry);box-shadow:none}
-dialog .go:hover{background:#94101f}
-dialog .plain{background:none;color:var(--night);box-shadow:none;padding:8px 0}
-dialog .plain:hover{background:none;text-decoration:underline;text-underline-offset:4px}
-dialog .plain:last-child{margin-left:auto}
-dialog #url{font-family:inherit;font-size:13px;line-height:20px;padding:8px 0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 </style>
 </head>
@@ -77,37 +59,14 @@ dialog #url{font-family:inherit;font-size:13px;line-height:20px;padding:8px 0}
 <canvas id="yarn"></canvas>
 <div id="labels">
   <button class="label" id="again" type="button" aria-label="처음부터" title="처음부터" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.5v5h5M4.9 9.5a7.8 7.8 0 1 1-.6 4.6"/></svg></button>
-  <button class="label" id="edit" type="button">문구 바꾸기</button>
   <button class="label" id="sound" type="button"></button>
 </div>
 <p class="sr" id="read" aria-live="polite"></p>
-<dialog id="form" aria-label="문구 바꾸기">
-  <form method="dialog">
-    <label>받는 사람<input name="to" maxlength="14" placeholder="비워 두면 이름 없이 떠요"></label>
-    <label>인사말<input name="title" maxlength="14" required></label>
-    <label>편지<textarea name="body" rows="3" maxlength="70"></textarea></label>
-    <label>보내는 사람<input name="from" maxlength="14"></label>
-    <div class="row">
-      <button class="label go" id="link" type="button">링크 복사</button>
-      <button class="label" id="show" value="knit">카드로 보기</button>
-    </div>
-    <input id="url" readonly hidden aria-label="보낼 링크">
-    <div class="row">
-      <button class="label plain" id="save" type="button">파일로 저장</button>
-      <button class="label plain" id="cancel" type="button">닫기</button>
-    </div>
-  </form>
-</dialog>
-<script id="card" type="application/json">{"to":"","title":"메리 크리스마스","body":"올해도 고생 많았어요. 내년에는 엉킨 일이 다 술술 풀리길!","from":"준호","home":"https://juno-junho.github.io/christmas-card/","sent":false}</script>
+<script id="card" type="application/json">{"to":"","title":"메리 크리스마스","body":"올해도 고생 많았어요. 내년에는 엉킨 일이 다 술술 풀리길!","from":"준호"}</script>
 <script>
-const SOURCE = '<!doctype html>\n' + document.documentElement.outerHTML;
 const $ = id => document.getElementById(id);
-const card = JSON.parse($('card').textContent), BASE = {...card};
+const card = JSON.parse($('card').textContent);
 const FIELDS = ['to','title','body','from'], LIMIT = [14,14,70,14];
-/* 문구는 주소의 # 뒤에만 둔다. 이 부분은 서버로 전송되지 않는다 */
-function pack(v){ const a=FIELDS.map(k=>v[k]===BASE[k]?null:v[k]); while(a.length&&a[a.length-1]===null) a.pop();
-  return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(a)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
-function unpack(h){ try{ return fields(new TextDecoder().decode(Uint8Array.from(atob(h.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)))); }catch{ return {}; } }
 function fields(text){ const a=JSON.parse(text);
   return Array.isArray(a)?Object.fromEntries(FIELDS.map((k,i)=>[k,a[i]]).filter(([,v])=>typeof v==='string').map(([k,v])=>[k,v.slice(0,LIMIT[FIELDS.indexOf(k)])])):{}; }
 /* 편지는 암호로 잠가 c/ 에 두고 열쇠는 링크의 # 뒤에만 둔다. 이 부분은 서버로 가지 않는다 */
@@ -125,8 +84,7 @@ let lost=false, arrived=null, tallyId=null; const tallied=new Set();
 /* 연 횟수만 센다. 무작위 이름 말고는 보내지 않고, 보내는 사람이 ?me 로 확인할 때는 세지 않는다 */
 function tally(what){ if(!tallyId||location.search==='?me'||tallied.has(what)) return; tallied.add(what);
   fetch(`https://abacus.jasoncameron.dev/hit/${tallyId}/${what}`,{mode:'no-cors',credentials:'omit',referrerPolicy:'no-referrer',keepalive:true}).catch(()=>{}); }
-if(location.hash.length>1){ const h=location.hash.slice(1); card.sent=true;
-  if(h[0]==='W') Object.assign(card,unpack(h)); else arrived=unseal(h).then(v=>Object.assign(card,v),()=>{ lost=true; }); }
+if(location.hash.length>1) arrived=unseal(location.hash.slice(1)).then(v=>Object.assign(card,v),()=>{ lost=true; });
 addEventListener('hashchange',()=>location.reload());
 const toLine = () => card.to&&card.to+(/님$/.test(card.to)?'께':'에게'), fromLine = () => card.from&&card.from+(/(드림|올림|씀)$/.test(card.from)?'':' 드림');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -675,19 +633,6 @@ function speaker(){ const b=$('sound'), say=muted?'소리 켜기':'소리 끄기
 $('sound').onclick=()=>{ muted=!muted; wake(); if(bus) bus.gain.value=muted?0:.5; speaker(); };
 speaker();
 $('again').onclick=()=>{ wake(); drawScene(); hang(); begin(); };
-const dlg=$('form'), form=dlg.querySelector('form'), home=card.home||(/^http/.test(location.protocol)?location.href.split('#')[0]:'');
-const typed=()=>Object.fromEntries(FIELDS.map(k=>[k,form.elements[k].value.trim()]));
-$('edit').hidden=card.sent;
-$('edit').onclick=()=>{ FIELDS.forEach(k=>form.elements[k].value=card[k]); dlg.showModal(); };
-$('cancel').onclick=()=>dlg.close('');
-dlg.onclose=()=>{ if(dlg.returnValue!=='knit') return; dlg.returnValue=''; Object.assign(card,typed()); wake(); layout(); holding=false; rope=[]; reknit(); };
-$('link').hidden=!home;
-$('link').onclick=async()=>{ if(!form.reportValidity()) return; const u=$('url'); u.value=home+'#'+pack(typed()); u.hidden=false; let ok=true;
-  try{ await navigator.clipboard.writeText(u.value); }catch{ ok=false; u.focus(); u.select(); }
-  $('link').textContent=ok?'복사했어요':'아래 링크를 복사하세요'; setTimeout(()=>$('link').textContent='링크 복사',1800); };
-$('save').onclick=()=>{ if(!form.reportValidity()) return; const v=typed(), open='<script id="card" type="application/json">', a=SOURCE.indexOf(open)+open.length, b=SOURCE.indexOf('</'+'script>',a);
-  const html=SOURCE.slice(0,a)+JSON.stringify({...v,home:'',sent:true}).replace(/</g,'\\u003c')+SOURCE.slice(b), link=document.createElement('a');
-  link.href=URL.createObjectURL(new Blob([html],{type:'text/html'})); link.download=`크리스마스카드${v.to?'-'+v.to.replace(/[\\/:*?"<>|]/g,''):''}.html`; link.click(); setTimeout(()=>URL.revokeObjectURL(link.href),4000); };
 
 /* 휴대폰 주소창이 접히고 펴지면 높이만 바뀐다. 이때는 풀던 자리를 지키고 크기만 다시 맞춘다 */
 let settle; addEventListener('resize',()=>{ clearTimeout(settle); settle=setTimeout(()=>{ if(innerWidth===W&&innerHeight===H) return; const p=phase, tall=innerWidth===W; layout(); if(tall) return; if(p==='front') begin(); else if(p!=='letter') { rope=[]; reknit(); } },180); });
