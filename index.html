@@ -71,7 +71,7 @@ dialog #url{font-family:inherit;font-size:13px;line-height:20px;padding:8px 0}
 </head>
 <body class="grab">
 <div id="stage"><canvas id="knit"></canvas></div>
-<div id="tagwrap"><button id="tag" type="button"></button></div>
+<div id="tagwrap"><button id="tag" class="gone" type="button"></button></div>
 <canvas id="yarn"></canvas>
 <div id="labels">
   <button class="label" id="again" type="button" hidden>처음부터</button>
@@ -565,7 +565,7 @@ const finger={x:0,y:0,z:0,on:0}, ripples=[]; let quality=1;
 function grid(want){ const cw=W/Math.round(W/want), ch=cw*.86, cols=Math.round(W/cw)+2, rows=Math.ceil(H/ch)+2; return {cw,ch,cols,rows}; }
 function sizeGL(){ const d=Math.min(devicePixelRatio||1,3)*quality; glc.width=Math.round(W*d); glc.height=Math.round(H*d); if(gl) gl.viewport(0,0,glc.width,glc.height); }
 function layout(){
-  W=innerWidth; H=innerHeight; ydpr=Math.min(devicePixelRatio||1,2); yc.width=W*ydpr; yc.height=H*ydpr; sizeGL();
+  W=innerWidth; H=innerHeight; ydpr=Math.min(devicePixelRatio||1,2); yc.width=W*ydpr; yc.height=H*ydpr; for(const c of [glc,yc]){ c.style.width=W+'px'; c.style.height=H+'px'; } sizeGL();
   const small=W<700, f=grid(small?W/62:clamp(W/150,8,13)), l=grid(small?W/134:clamp(Math.min(W/214,H/140),4.5,12));
   front={...f,x:canvas(f.cols,f.rows)}; letter=Object.assign(makeLetter(l.cols,l.rows),{cw:l.cw,ch:l.ch});
   thick=clamp(f.cw*1.05,7,11); maxRope=Math.round(SWEEPS*W*1.12/SEG); hang();
@@ -662,7 +662,8 @@ $('save').onclick=()=>{ if(!form.reportValidity()) return; const v=typed(), open
   const html=SOURCE.slice(0,a)+JSON.stringify({...v,home:'',sent:true}).replace(/</g,'\\u003c')+SOURCE.slice(b), link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([html],{type:'text/html'})); link.download=`크리스마스카드${v.to?'-'+v.to.replace(/[\\/:*?"<>|]/g,''):''}.html`; link.click(); setTimeout(()=>URL.revokeObjectURL(link.href),4000); };
 
-let settle; addEventListener('resize',()=>{ clearTimeout(settle); settle=setTimeout(()=>{ if(innerWidth===W&&Math.abs(innerHeight-H)<90) return; const p=phase; layout(); if(p==='front') begin(); else if(p!=='letter') { rope=[]; reknit(); } },180); });
+/* 휴대폰 주소창이 접히고 펴지면 높이만 바뀐다. 이때는 풀던 자리를 지키고 크기만 다시 맞춘다 */
+let settle; addEventListener('resize',()=>{ clearTimeout(settle); settle=setTimeout(()=>{ if(innerWidth===W&&innerHeight===H) return; const p=phase, tall=innerWidth===W; layout(); if(tall) return; if(p==='front') begin(); else if(p!=='letter') { rope=[]; reknit(); } },180); });
 Promise.all([document.fonts.load('12px Galmuri','메리'),document.fonts.load('38px TagPen','톡')]).catch(()=>{}).then(()=>{ drawScene(); layout(); begin(); requestAnimationFrame(frame); });
 </script>
 </body>
